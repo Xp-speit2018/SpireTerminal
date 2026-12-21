@@ -1,0 +1,46 @@
+--- a/SavedRunProbe.cs
++++ b/SavedRunProbe.cs
+@@ -314,4 +314,21 @@
+         private string CardChangeName(CardModel c)=>c.Id.Entry+(c.IsUpgraded?"+":"")+
+                 (c.Enchantment is {} e?"【"+(Safe(()=>e.Title.GetFormattedText())??e.Id.Entry)+(e.ShowAmount?e.DisplayAmount.ToString():"")+"】":"");
++        private readonly System.Collections.Generic.List<object> heals=new();
++        private void CaptureHeal(int before,int after){
++            if(after<=before || !pathFlag)return;
++            // The event has actual HP values but no source. Resolve only the
++            // innermost model calling Heal, never an enclosing triggering model.
++            bool healing=false;
++            foreach(var frame in new System.Diagnostics.StackTrace(false).GetFrames()){
++                var method=frame.GetMethod();
++                var type=method?.DeclaringType;
++                if(type==typeof(Creature) && method?.Name=="HealInternal")healing=true;
++                while(type!=null && type.IsNested)type=type.DeclaringType;
++                if(type==null || !typeof(AbstractModel).IsAssignableFrom(type))continue;
++                if(healing && !type.IsAbstract && Safe(()=>ModelDb.GetId(type).Entry) is string id)
++                    heals.Add(new {source=id,amount=after-before});
++                return;
++            }
++        }
+         private string? lastHealth;
+         private void SampleHealth(){
+@@ -323,4 +340,7 @@
+         private void Observe(MegaCrit.Sts2.Core.Entities.Players.Player player){
+             if(ReferenceEquals(observed,player))return;
++            if(observed!=null)observed.Creature.CurrentHpChanged-=CaptureHeal;
++            heals.Clear();
++            player.Creature.CurrentHpChanged+=CaptureHeal;
+             observed=player; values.Clear(); changedCards.Clear();
+             lastHealth=null; SampleHealth();
+@@ -397,4 +417,6 @@
+             var card_changes=pathFlag?CardChanges():null; changedCards.Clear();
+             var timeline=changes.ToArray();
++            var healing=heals.ToArray();
++            heals.Clear();
+             changes.Clear();
+             var pc=player.PlayerCombatState;
+@@ -483,5 +505,5 @@
+                     }).ToArray()
+                 } : null,
+-                type = "decision", timeline, card_changes, transforms=stats?.CardsTransformed.Select(t=>new[]{t.OriginalCard.Id.Entry,t.FinalCard.Id.Entry}).ToArray(), save_revision=saved==null ? 0 : saveRevision, mode=context.Run.GameMode.ToString(), custom=context.Run.IsCustomGame, modifiers=context.Run.Modifiers.Select(x=>x.Id.Entry), step, kind = decision.Kind.ToString(), floor = context.Run.TotalFloor,
++                type = "decision", timeline, healing, card_changes, transforms=stats?.CardsTransformed.Select(t=>new[]{t.OriginalCard.Id.Entry,t.FinalCard.Id.Entry}).ToArray(), save_revision=saved==null ? 0 : saveRevision, mode=context.Run.GameMode.ToString(), custom=context.Run.IsCustomGame, modifiers=context.Run.Modifiers.Select(x=>x.Id.Entry), step, kind = decision.Kind.ToString(), floor = context.Run.TotalFloor,
+                 act_index = context.Run.CurrentActIndex, hp = player.Creature.CurrentHp,
+                 max_hp = player.Creature.MaxHp, gold = player.Gold,

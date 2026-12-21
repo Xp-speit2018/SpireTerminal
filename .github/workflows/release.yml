@@ -1,0 +1,75 @@
+name: Windows release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to publish (empty for build only)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag && format('refs/tags/{0}', github.event.inputs.tag) || github.sha }}
+          persist-credentials: false
+      - name: Check version and run offline tests
+        run: |
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne "v$((Get-Content VERSION -Raw).Trim())") { throw 'Version mismatch' }
+          ./runtime/python.exe -I -B -X utf8 tests/test_game_cache.py
+          if ($LASTEXITCODE) { throw 'Cache tests failed' }
+          foreach ($test in 'checkpoint','battle_summary','timing','batch','freeze','navigation','keyboard_tips','commands','slots','overlay','draft','card_changes') {
+            ./runtime/python.exe -I -B -X utf8 tests/offline.py $test
+            if ($LASTEXITCODE) { throw "Failed $test" }
+          }
+      - name: Compile launcher and package Windows x64
+        run: |
+          $package = if (Test-Path tools/package.py) { 'tools/package.py' } else { 'package.py' }
+          ./runtime/python.exe -I -B -X utf8 $package
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          ./runtime/python.exe -I -B -X utf8 -c "import zipfile; z=zipfile.ZipFile('dist/SpireTerminal-win-x64.zip'); assert z.testzip() is None; assert z.read('VERSION').strip()==open('VERSION','rb').read().strip(); assert {'SpireTerminal.exe','_internal/app.zip','_internal/host/SpireHost.dll'}<=set(z.namelist()); assert not any('phone115' in n or 'terminal-saves' in n for n in z.namelist())"
+          if ($LASTEXITCODE) { throw 'Package validation failed' }
+          ./runtime/python.exe -I -B -X utf8 tools/audit_package.py dist/SpireTerminal-win-x64.zip
+          if ($LASTEXITCODE) { throw 'Unexpected resource in package' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/SpireTerminal-win-x64.zip
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.tag != '' && github.ref == 'refs/heads/main')
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: release-${{ github.event.inputs.tag || github.ref_name }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: dist
+      - name: Verify assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/publish.sh

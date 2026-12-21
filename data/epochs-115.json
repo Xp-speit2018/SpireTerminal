@@ -1,0 +1,662 @@
+[
+ {
+  "id": "ACT2_B_EPOCH",
+  "era": "Seeds3",
+  "pos": 1,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "ACT3_B_EPOCH",
+  "era": "Seeds0",
+  "pos": 1,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "BLITZ_EPOCH",
+  "era": "Invitation4",
+  "pos": 1,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "COLORLESS1_EPOCH",
+  "era": "Prehistoria0",
+  "pos": 0,
+  "kind": "Cards",
+  "items": [
+   "AUTOMATION",
+   "ENTROPY",
+   "CATASTROPHE"
+  ]
+ },
+ {
+  "id": "COLORLESS2_EPOCH",
+  "era": "Prehistoria2",
+  "pos": 0,
+  "kind": "Cards",
+  "items": [
+   "ETERNAL_ARMOR",
+   "JACKPOT",
+   "PREP_TIME"
+  ]
+ },
+ {
+  "id": "COLORLESS3_EPOCH",
+  "era": "Seeds2",
+  "pos": 0,
+  "kind": "Cards",
+  "items": [
+   "REND",
+   "BEAT_DOWN",
+   "PROWESS"
+  ]
+ },
+ {
+  "id": "COLORLESS4_EPOCH",
+  "era": "Seeds3",
+  "pos": 2,
+  "kind": "Cards",
+  "items": [
+   "ALCHEMIZE",
+   "NOSTALGIA",
+   "SCRAWL"
+  ]
+ },
+ {
+  "id": "COLORLESS5_EPOCH",
+  "era": "Blight1",
+  "pos": 2,
+  "kind": "Cards",
+  "items": [
+   "SPLASH",
+   "ANOINTED",
+   "CALAMITY"
+  ]
+ },
+ {
+  "id": "CUSTOM_AND_SEEDS_EPOCH",
+  "era": "Seeds0",
+  "pos": 0,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "DAILY_RUN_EPOCH",
+  "era": "Invitation6",
+  "pos": 0,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "DARV_EPOCH",
+  "era": "Invitation4",
+  "pos": 3,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "DEFECT1_EPOCH",
+  "era": "Invitation1",
+  "pos": 2,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "DEFECT2_EPOCH",
+  "era": "Invitation2",
+  "pos": 2,
+  "kind": "Cards",
+  "items": [
+   "LOOP",
+   "NULL",
+   "CONSUMING_SHADOW"
+  ]
+ },
+ {
+  "id": "DEFECT3_EPOCH",
+  "era": "Flourish1",
+  "pos": 3,
+  "kind": "Relics",
+  "items": [
+   "DATA_DISK",
+   "SYMBIOTIC_VIRUS",
+   "METRONOME"
+  ]
+ },
+ {
+  "id": "DEFECT4_EPOCH",
+  "era": "Flourish2",
+  "pos": 0,
+  "kind": "Potions",
+  "items": [
+   "FOCUS_POTION",
+   "ESSENCE_OF_DARKNESS",
+   "POTION_OF_CAPACITY"
+  ]
+ },
+ {
+  "id": "DEFECT5_EPOCH",
+  "era": "Flourish3",
+  "pos": 4,
+  "kind": "Cards",
+  "items": [
+   "BARRAGE",
+   "FLAK_CANNON",
+   "SMOKESTACK"
+  ]
+ },
+ {
+  "id": "DEFECT6_EPOCH",
+  "era": "Blight2",
+  "pos": 1,
+  "kind": "Relics",
+  "items": [
+   "GOLD_PLATED_CABLES",
+   "EMOTION_CHIP",
+   "POWER_CELL"
+  ]
+ },
+ {
+  "id": "DEFECT7_EPOCH",
+  "era": "Invitation6",
+  "pos": 1,
+  "kind": "Cards",
+  "items": [
+   "TURBO",
+   "SCAVENGE",
+   "HELIX_DRILL"
+  ]
+ },
+ {
+  "id": "EVENT1_EPOCH",
+  "era": "Flourish1",
+  "pos": 0,
+  "kind": "Events",
+  "items": [
+   "TRASH_HEAP"
+  ]
+ },
+ {
+  "id": "EVENT2_EPOCH",
+  "era": "Invitation1",
+  "pos": 1,
+  "kind": "Events",
+  "items": [
+   "REFLECTIONS"
+  ]
+ },
+ {
+  "id": "EVENT3_EPOCH",
+  "era": "Blight1",
+  "pos": 0,
+  "kind": "Events",
+  "items": [
+   "COLORFUL_PHILOSOPHERS"
+  ]
+ },
+ {
+  "id": "DREAD_EPOCH",
+  "era": "Peace0",
+  "pos": 0,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "FOOL1_EPOCH",
+  "era": "Invitation0",
+  "pos": 2,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "FOOL2_EPOCH",
+  "era": "Invitation2",
+  "pos": 0,
+  "kind": "Cards",
+  "items": [
+   "ARROW_STAB",
+   "HONING",
+   "BLOSSOM_SHOT"
+  ]
+ },
+ {
+  "id": "FOOL3_EPOCH",
+  "era": "Invitation4",
+  "pos": 2,
+  "kind": "Relics",
+  "items": [
+   "EXERCISE_MAT",
+   "FERTILIZER",
+   "OCARINA"
+  ]
+ },
+ {
+  "id": "FOOL4_EPOCH",
+  "era": "Flourish2",
+  "pos": 2,
+  "kind": "Potions",
+  "items": [
+   "PRECISION_POTION",
+   "BOTTLED_SONG",
+   "CRYSTALLINE_EUPHORIA"
+  ]
+ },
+ {
+  "id": "FOOL5_EPOCH",
+  "era": "Seeds1",
+  "pos": 1,
+  "kind": "Cards",
+  "items": [
+   "WAH_TOUCH",
+   "KI_VERSE",
+   "CHO_LIMBS"
+  ]
+ },
+ {
+  "id": "FOOL6_EPOCH",
+  "era": "Flourish3",
+  "pos": 3,
+  "kind": "Relics",
+  "items": [
+   "WHITTLING_KNIFE",
+   "CONDUCTORS_BATON",
+   "TWINE"
+  ]
+ },
+ {
+  "id": "FOOL7_EPOCH",
+  "era": "Invitation7",
+  "pos": 1,
+  "kind": "Cards",
+  "items": [
+   "SORROWFUL_STRIKE",
+   "ENNUI",
+   "GROWTH"
+  ]
+ },
+ {
+  "id": "IRONCLAD2_EPOCH",
+  "era": "Blight1",
+  "pos": 1,
+  "kind": "Cards",
+  "items": [
+   "MOLTEN_FIST",
+   "CRUELTY",
+   "DOMINATE"
+  ]
+ },
+ {
+  "id": "IRONCLAD3_EPOCH",
+  "era": "Seeds3",
+  "pos": 0,
+  "kind": "Relics",
+  "items": [
+   "RED_SKULL",
+   "PAPER_PHROG",
+   "RUINED_HELMET"
+  ]
+ },
+ {
+  "id": "IRONCLAD4_EPOCH",
+  "era": "Seeds2",
+  "pos": 1,
+  "kind": "Potions",
+  "items": [
+   "BLOOD_POTION",
+   "SOLDIERS_STEW",
+   "ASHWATER"
+  ]
+ },
+ {
+  "id": "IRONCLAD5_EPOCH",
+  "era": "Blight2",
+  "pos": 3,
+  "kind": "Cards",
+  "items": [
+   "CINDER",
+   "PACTS_END",
+   "DRUM_OF_BATTLE"
+  ]
+ },
+ {
+  "id": "IRONCLAD6_EPOCH",
+  "era": "Flourish3",
+  "pos": 1,
+  "kind": "Relics",
+  "items": [
+   "SELF_FORMING_CLAY",
+   "CHARONS_ASHES",
+   "DEMON_TONGUE"
+  ]
+ },
+ {
+  "id": "IRONCLAD7_EPOCH",
+  "era": "Invitation5",
+  "pos": 2,
+  "kind": "Cards",
+  "items": [
+   "BLOOD_WALL",
+   "TEAR_ASUNDER",
+   "INFERNO"
+  ]
+ },
+ {
+  "id": "NECROBINDER1_EPOCH",
+  "era": "Invitation5",
+  "pos": 0,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "NECROBINDER2_EPOCH",
+  "era": "Invitation0",
+  "pos": 3,
+  "kind": "Cards",
+  "items": [
+   "SCOURGE",
+   "OBLIVION",
+   "COUNTDOWN"
+  ]
+ },
+ {
+  "id": "NECROBINDER3_EPOCH",
+  "era": "Invitation1",
+  "pos": 3,
+  "kind": "Relics",
+  "items": [
+   "BONE_FLUTE",
+   "FUNERARY_MASK",
+   "BOOK_REPAIR_KNIFE"
+  ]
+ },
+ {
+  "id": "NECROBINDER4_EPOCH",
+  "era": "Invitation2",
+  "pos": 3,
+  "kind": "Potions",
+  "items": [
+   "POTION_OF_DOOM",
+   "POT_OF_GHOULS",
+   "BONE_BREW"
+  ]
+ },
+ {
+  "id": "NECROBINDER5_EPOCH",
+  "era": "Invitation3",
+  "pos": 1,
+  "kind": "Cards",
+  "items": [
+   "AFTERLIFE",
+   "SACRIFICE",
+   "CALCIFY"
+  ]
+ },
+ {
+  "id": "NECROBINDER6_EPOCH",
+  "era": "Invitation4",
+  "pos": 0,
+  "kind": "Relics",
+  "items": [
+   "IVORY_TILE",
+   "BIG_HAT",
+   "BOOKMARK"
+  ]
+ },
+ {
+  "id": "NECROBINDER7_EPOCH",
+  "era": "Invitation7",
+  "pos": 2,
+  "kind": "Cards",
+  "items": [
+   "SCULPTING_STRIKE",
+   "VEILPIERCER",
+   "BANSHEES_CRY"
+  ]
+ },
+ {
+  "id": "NEOW_EPOCH",
+  "era": "Invitation0",
+  "pos": 1,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "OROBAS_EPOCH",
+  "era": "Flourish0",
+  "pos": 2,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "POTION1_EPOCH",
+  "era": "Invitation0",
+  "pos": 0,
+  "kind": "Potions",
+  "items": [
+   "BEETLE_JUICE",
+   "MAZALETHS_GIFT",
+   "DROPLET_OF_PRECOGNITION"
+  ]
+ },
+ {
+  "id": "POTION2_EPOCH",
+  "era": "Flourish0",
+  "pos": 0,
+  "kind": "Potions",
+  "items": [
+   "POWDERED_DEMISE",
+   "SHIP_IN_A_BOTTLE",
+   "TOUCH_OF_INSANITY"
+  ]
+ },
+ {
+  "id": "REGENT1_EPOCH",
+  "era": "Flourish2",
+  "pos": 1,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "REGENT2_EPOCH",
+  "era": "Invitation1",
+  "pos": 0,
+  "kind": "Cards",
+  "items": [
+   "SPOILS_OF_BATTLE",
+   "SWORD_SAGE",
+   "FURNACE"
+  ]
+ },
+ {
+  "id": "REGENT3_EPOCH",
+  "era": "Invitation2",
+  "pos": 1,
+  "kind": "Relics",
+  "items": [
+   "FENCING_MANUAL",
+   "GALACTIC_DUST",
+   "LUNAR_PASTRY"
+  ]
+ },
+ {
+  "id": "REGENT4_EPOCH",
+  "era": "Invitation3",
+  "pos": 0,
+  "kind": "Potions",
+  "items": [
+   "STAR_POTION",
+   "COSMIC_CONCOCTION",
+   "KINGS_COURAGE"
+  ]
+ },
+ {
+  "id": "REGENT5_EPOCH",
+  "era": "Flourish3",
+  "pos": 2,
+  "kind": "Cards",
+  "items": [
+   "BEGONE",
+   "ARSENAL",
+   "SUPERMASSIVE"
+  ]
+ },
+ {
+  "id": "REGENT6_EPOCH",
+  "era": "Flourish1",
+  "pos": 2,
+  "kind": "Relics",
+  "items": [
+   "REGALITE",
+   "MINI_REGENT",
+   "ORANGE_DOUGH"
+  ]
+ },
+ {
+  "id": "REGENT7_EPOCH",
+  "era": "Invitation5",
+  "pos": 1,
+  "kind": "Cards",
+  "items": [
+   "PATTER",
+   "HEAVENLY_DRILL",
+   "LUNAR_BLAST"
+  ]
+ },
+ {
+  "id": "RELIC1_EPOCH",
+  "era": "Prehistoria1",
+  "pos": 0,
+  "kind": "Relics",
+  "items": [
+   "UNSETTLING_LAMP",
+   "INTIMIDATING_HELMET",
+   "REPTILE_TRINKET"
+  ]
+ },
+ {
+  "id": "RELIC2_EPOCH",
+  "era": "Seeds1",
+  "pos": 2,
+  "kind": "Relics",
+  "items": [
+   "BOOK_OF_FIVE_RINGS",
+   "ICE_CREAM",
+   "KUSARIGAMA"
+  ]
+ },
+ {
+  "id": "RELIC3_EPOCH",
+  "era": "Flourish1",
+  "pos": 4,
+  "kind": "Relics",
+  "items": [
+   "VEXING_PUZZLEBOX",
+   "RIPPLE_BASIN",
+   "FESTIVE_POPPER"
+  ]
+ },
+ {
+  "id": "RELIC4_EPOCH",
+  "era": "Blight0",
+  "pos": 0,
+  "kind": "Relics",
+  "items": [
+   "MINIATURE_CANNON",
+   "TUNGSTEN_ROD",
+   "WHITE_STAR"
+  ]
+ },
+ {
+  "id": "RELIC5_EPOCH",
+  "era": "Flourish1",
+  "pos": 1,
+  "kind": "Relics",
+  "items": [
+   "TINY_MAILBOX",
+   "JOSS_PAPER",
+   "BEATING_REMNANT"
+  ]
+ },
+ {
+  "id": "SILENT1_EPOCH",
+  "era": "Invitation0",
+  "pos": 4,
+  "kind": null,
+  "items": []
+ },
+ {
+  "id": "SILENT2_EPOCH",
+  "era": "Flourish0",
+  "pos": 1,
+  "kind": "Cards",
+  "items": [
+   "SNAKEBITE",
+   "BUBBLE_BUBBLE",
+   "ACCELERANT"
+  ]
+ },
+ {
+  "id": "SILENT3_EPOCH",
+  "era": "Flourish3",
+  "pos": 0,
+  "kind": "Relics",
+  "items": [
+   "TOUGH_BANDAGES",
+   "PAPER_KRANE",
+   "TINGSHA"
+  ]
+ },
+ {
+  "id": "SILENT4_EPOCH",
+  "era": "Blight1",
+  "pos": 3,
+  "kind": "Potions",
+  "items": [
+   "POISON_POTION",
+   "GHOST_IN_A_JAR",
+   "CUNNING_POTION"
+  ]
+ },
+ {
+  "id": "SILENT5_EPOCH",
+  "era": "Blight2",
+  "pos": 0,
+  "kind": "Cards",
+  "items": [
+   "REFLEX",
+   "MASTER_PLANNER",
+   "HAND_TRICK"
+  ]
+ },
+ {
+  "id": "SILENT6_EPOCH",
+  "era": "Prehistoria2",
+  "pos": 1,
+  "kind": "Relics",
+  "items": [
+   "TWISTED_FUNNEL",
+   "SNECKO_SKULL",
+   "HELICAL_DART"
+  ]
+ },
+ {
+  "id": "SILENT7_EPOCH",
+  "era": "Invitation5",
+  "pos": 3,
+  "kind": "Cards",
+  "items": [
+   "HIDDEN_DAGGERS",
+   "BLADE_OF_INK",
+   "PHANTOM_BLADES"
+  ]
+ },
+ {
+  "id": "UNDERDOCKS_EPOCH",
+  "era": "Invitation1",
+  "pos": 4,
+  "kind": null,
+  "items": []
+ }
+]

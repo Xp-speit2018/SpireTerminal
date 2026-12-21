@@ -1,0 +1,108 @@
+--- a/src/HotKernel/Sim/HotCombatEngine.Damage.cs
++++ b/src/HotKernel/Sim/HotCombatEngine.Damage.cs
+@@ -1706,16 +1706,25 @@
+             SyncOrbsOnFocusChanged(ref s, rules, newAmount - prevAmount);
+     }
+
++    // HotPower starts with ushort PowerDefId, byte OwnerSlot, byte ApplierSlot.
++    // Compare the first three bytes only. Preserve the first match and its order.
++    [MethodImpl(MethodImplOptions.AggressiveInlining)]
++    private static uint PowerKey(in HotPower p)
++        => BitConverter.IsLittleEndian
++            ? Unsafe.As<HotPower, uint>(ref Unsafe.AsRef(in p)) & 0x00ff_ffffu
++            : (uint)p.PowerDefId | (uint)p.OwnerSlot << 16;
++
+     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+     internal static int GetPowerAmount(in CombatHotState s, byte ownerSlot, ushort powerDefId)
+     {
+         if (powerDefId == 0)
+             return 0;
++        uint key = (uint)powerDefId | (uint)ownerSlot << 16;
+         int count = s.PowerCount;
+         for (int i = 0; i < count; i++)
+         {
+             ref readonly HotPower p = ref s.Powers[i];
+-            if (p.OwnerSlot == ownerSlot && p.PowerDefId == powerDefId)
++            if (PowerKey(in p) == key)
+                 return p.Amount;
+         }
+         return 0;
+@@ -1733,11 +1742,12 @@
+     {
+         if (powerDefId == 0)
+             return -1;
++        uint key = (uint)powerDefId | (uint)ownerSlot << 16;
+         int count = s.PowerCount;
+         for (int i = 0; i < count; i++)
+         {
+             ref readonly HotPower p = ref s.Powers[i];
+-            if (p.OwnerSlot == ownerSlot && p.PowerDefId == powerDefId)
++            if (PowerKey(in p) == key)
+                 return i;
+         }
+         return -1;
+--- a/src/HotKernel/Sim/HotCombatEngine.Powers.cs
++++ b/src/HotKernel/Sim/HotCombatEngine.Powers.cs
+@@ -305,6 +305,7 @@
+             or HotRelicId.ToastyMittens
+             or HotRelicId.VexingPuzzlebox;
+
++    [SkipLocalsInit]
+     private static void DispatchHooksCore(
+         ref CombatHotState s,
+         ref HotColdSidecar? cold,
+@@ -395,6 +396,9 @@
+                 Span<byte> snapOcc = stackalloc byte[HotLimits.MaxPowers];
+                 Span<int> snapAmounts = stackalloc int[HotLimits.MaxPowers];
+                 int snapCount = 0;
++                // A removal can only renumber later entries with the same owner and definition.
++                // Any such later entry necessarily had occ > 0 in the original snapshot.
++                bool hasRepeatedKey = false;
+
+                 if (s.PowerCount > 0)
+                 {
+@@ -416,12 +420,13 @@
+                         byte occ = 0;
+                         for (int k = 0; k < i; k++)
+                         {
+-                            if (s.Powers[k].OwnerSlot == p.OwnerSlot && s.Powers[k].PowerDefId == p.PowerDefId)
++                            if (PowerKey(in s.Powers[k]) == PowerKey(in p))
+                                 occ++;
+                         }
+                         snapOwners[snapCount] = p.OwnerSlot;
+                         snapDefIds[snapCount] = p.PowerDefId;
+                         snapOcc[snapCount] = occ;
++                        hasRepeatedKey |= occ != 0;
+                         snapAmounts[snapCount] = p.Amount;
+                         snapCount++;
+                     }
+@@ -451,12 +456,12 @@
+                     if (s.Powers[liveIdx].Amount == 0)
+                         continue;
+
+-                    int beforeOccCount = CountPowerOccurrences(in s, owner, defId);
++                    int beforeOccCount = hasRepeatedKey && n + 1 < snapCount ? CountPowerOccurrences(in s, owner, defId) : 0;
+                     HotPowerDef def = rules.Powers[defId];
+                     if (args.CardUid != 0)
+                         RefreshHookCardIdx(in s, ref args);
+                     DispatchSinglePowerHook(ref s, ref cold, rules, scratch, hook, liveIdx, def, ref args);
+-                    int afterOccCount = CountPowerOccurrences(in s, owner, defId);
++                    int afterOccCount = hasRepeatedKey && n + 1 < snapCount ? CountPowerOccurrences(in s, owner, defId) : 0;
+                     if (afterOccCount < beforeOccCount)
+                     {
+                         int removed = beforeOccCount - afterOccCount;
+@@ -523,12 +528,12 @@
+                     if (s.Powers[liveIdx].Amount == 0)
+                         continue;
+
+-                    int beforeOccCount = CountPowerOccurrences(in s, owner, defId);
++                    int beforeOccCount = hasRepeatedKey && n + 1 < snapCount ? CountPowerOccurrences(in s, owner, defId) : 0;
+                     HotPowerDef def = rules.Powers[defId];
+                     if (args.CardUid != 0)
+                         RefreshHookCardIdx(in s, ref args);
+                     DispatchSinglePowerHook(ref s, ref cold, rules, scratch, hook, liveIdx, def, ref args);
+-                    int afterOccCount = CountPowerOccurrences(in s, owner, defId);
++                    int afterOccCount = hasRepeatedKey && n + 1 < snapCount ? CountPowerOccurrences(in s, owner, defId) : 0;
+                     if (afterOccCount < beforeOccCount)
+                     {
+                         int removed = beforeOccCount - afterOccCount;

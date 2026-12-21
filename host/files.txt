@@ -1,0 +1,17 @@
+0Harmony.dll
+GodotSharp.dll
+JetBrains.Annotations.dll
+MonoMod.Backports.dll
+MonoMod.ILHelpers.dll
+Sentry.dll
+Sentry.Godot.dll
+SharpGen.Runtime.COM.dll
+SharpGen.Runtime.dll
+SmartFormat.dll
+SmartFormat.ZString.dll
+Steamworks.NET.dll
+sts2.dll
+System.IO.Hashing.dll
+Vortice.DirectX.dll
+Vortice.DXGI.dll
+Vortice.Mathematics.dll

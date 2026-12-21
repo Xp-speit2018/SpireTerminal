@@ -1,0 +1,92 @@
+diff --git a/SavedRunProbe.cs b/SavedRunProbe.cs
+index 5161d30..862e980 100644
+--- a/SavedRunProbe.cs
++++ b/SavedRunProbe.cs
+@@ -80,2 +80,3 @@ public static partial class SavedRunProbe
+         do {
++        policy.ResetBatch();
+         TerminalProgress.Pending=null; TerminalProgress.Room=null; var summary = new SettlementObserver();
+@@ -326,2 +327,6 @@ public static partial class SavedRunProbe
+         private long saveRevision;
++        private JsonElement[]? pending;
++        private int cursor;
++        private bool lean;
++        public void ResetBatch(){pending=null;cursor=0;lean=false;}
+         public int Decide(Decision decision)
+@@ -329,3 +334,4 @@ public static partial class SavedRunProbe
+             var saved = SaveBootstrap.Store?.RoomJson;
+-            if (!ReferenceEquals(saved,lastSave)) { lastSave=saved; saveRevision++; }
++            bool checkpointChanged=!ReferenceEquals(saved,lastSave);
++            if (checkpointChanged) { lastSave=saved; saveRevision++; }
+             RunContext context = decision.Episode;
+@@ -334,2 +340,5 @@ public static partial class SavedRunProbe
+             long auto = context.Counters.AutoSingleTotal + context.Counters.AutoGold;
++            var battle=decision.Kind.ToString()=="Combat" || decision.Context is CardSelectContext { InCombat:true };
++            if(!battle) ResetBatch();
++            bool show=pathFlag && !lean;
+             if(pathFlag) _encoder.EncodeDecision(decision, 1, step, (int)(auto - _lastAuto));
+@@ -383,3 +392,27 @@ public static partial class SavedRunProbe
+             var stats = history?.PlayerStats.FirstOrDefault();
++            // Run a contiguous battle segment. The client records every
++            // returned action in order, including its pre-action signature.
++            int? queued=null, resolved=null;
++            if(!checkpointChanged && pending!=null && cursor<pending.Length && cs!=null && pc!=null && decision.Kind.ToString()=="Combat"){
++                var a=pending[cursor];
++                string? verb=a.GetProperty("kind").GetString();
++                if((verb=="PlayCard" || verb=="EndTurn") && a.GetProperty("round").GetInt32()==cs.RoundNumber){
++                    if(verb=="PlayCard")
++                        resolved=Workshop.Resolve(a.GetProperty("resolve"),player,pc.Hand.Cards,new(),false);
++                    var candidates=decision.Actions.Select((x,i)=>(x,i)).Where(pair=>{
++                        var x=pair.x;
++                        if(x.Verb.ToString()!=verb)return false;
++                        if(verb=="EndTurn")return true;
++                        if(x.Source.Index!=resolved || Label(x.Source.Object)!=a.GetProperty("label").GetString())return false;
++                        if(a.GetProperty("id").ValueKind==JsonValueKind.Number)
++                            return x.Target.Object is Creature c && c.IsAlive && c.CombatId==a.GetProperty("id").GetInt32() && cs.Enemies.Contains(c);
++                        int target=a.GetProperty("target").GetInt32();
++                        return target<0 || target==(x.Target.Object is Creature e ? Array.IndexOf(cs.Enemies.ToArray(),e) : x.Target.Index);
++                    }).Take(2).ToArray();
++                    if(candidates.Length==1){ queued=candidates[0].i;cursor++; }
++                }
++            }
++            if(queued==null)pending=null;
+             HostIo.Out.WriteLine(JsonSerializer.Serialize(new {
++                queued,resolved=queued.HasValue?resolved:null,
+                 shop=decision.Context is ShopContext shop ? ShopSlots(shop) : null,
+@@ -406,4 +439,4 @@ public static partial class SavedRunProbe
+                 deck_state=player.Deck.Cards.Select(c=>new {level=c.CurrentUpgradeLevel,props=c.ToSerializable().Props,enchant=c.Enchantment?.ToSerializable()}).ToArray(),
+-                relic_views=pathFlag?player.Relics.Select(RelicView).ToArray():null,
+-                quests=pathFlag?context.Run.Map.GetAllMapPoints().Where(m=>m.Quests.Count>0).Select(m=>new {pos=m.coord.row+"."+m.coord.col,items=m.Quests.Select(QuestView).ToArray()}).ToArray():null,
++                relic_views=show?player.Relics.Select(RelicView).ToArray():null,
++                quests=show?context.Run.Map.GetAllMapPoints().Where(m=>m.Quests.Count>0).Select(m=>new {pos=m.coord.row+"."+m.coord.col,items=m.Quests.Select(QuestView).ToArray()}).ToArray():null,
+                 wax=player.Relics.Select(r=>r.IsMelted?"melted":r.IsWax?"wax":null).ToArray(),
+@@ -411,7 +444,7 @@ public static partial class SavedRunProbe
+                 hand_state=pc?.Hand.Cards.Select(c=>Workshop.ChoiceKey(c)).ToArray(),
+-                card_info = pathFlag ? player.Deck.Cards.Select(CardInfo).ToArray() : null,
+-                counters = pathFlag ? player.Relics.Select(Counter).ToArray() : null,
++                card_info = show ? player.Deck.Cards.Select(CardInfo).ToArray() : null,
++                counters = show ? player.Relics.Select(Counter).ToArray() : null,
+                 offered = pathFlag && decision.Context is EventContext offers ? offers.Options.Where(o=>o.Relic!=null).Select(o=>new { id=o.Relic!.Id.Entry,text=RelicText(o.Relic),view=RelicView(o.Relic) }).ToArray() : null,
+-                potion_text=pathFlag?player.Potions.Select(x=>new {id=x.Id.Entry,text=PotionText(x)}).ToArray():null,
+-                relic_text = pathFlag ? player.Relics.Select(RelicText).ToArray() : null,
++                potion_text=show?player.Potions.Select(x=>new {id=x.Id.Entry,text=PotionText(x)}).ToArray():null,
++                relic_text = show ? player.Relics.Select(RelicText).ToArray() : null,
+                 relics = player.Relics.Select(relic => relic.Id.Entry).ToArray(),
+@@ -471,5 +504,6 @@ public static partial class SavedRunProbe
+                 dominion=context.Run.Dominion is {} dom ? new {id=dom.Id.Entry,boss=context.Run.Act.DominionBossEncounter?.Id.Entry,desc=Safe(()=>dom.Description.GetFormattedText())} : null,
+-                start=Label(context.Run.Map.StartingMapPoint),end=Label(context.Run.Map.BossMapPoint),second=Label(context.Run.Map.SecondBossMapPoint),monster_titles=MonsterTitles(context.Run.Act.BossEncounter,context.Run.Act.SecondBossEncounter,cs),boss2=context.Run.Act.SecondBossEncounter?.Id.Entry,boss=context.Run.Act.BossEncounter?.Id.Entry, current=Label(context.Run.CurrentMapPoint), map=context.Run.Map.GetAllMapPoints().Cast<MapPoint?>().Concat(new MapPoint?[]{context.Run.Map.StartingMapPoint,context.Run.Map.BossMapPoint,context.Run.Map.SecondBossMapPoint}).OfType<MapPoint>().Distinct().Select(m=>Label(m)+" -> "+string.Join(",",m.Children.Select(n=>n.coord.col))), frame_b64 = pathFlag ? Convert.ToBase64String(_encoder.Payload) : ""
++                start=Label(context.Run.Map.StartingMapPoint),end=Label(context.Run.Map.BossMapPoint),second=Label(context.Run.Map.SecondBossMapPoint),monster_titles=MonsterTitles(context.Run.Act.BossEncounter,context.Run.Act.SecondBossEncounter,cs),boss2=context.Run.Act.SecondBossEncounter?.Id.Entry,boss=context.Run.Act.BossEncounter?.Id.Entry, current=Label(context.Run.CurrentMapPoint), map=context.Run.Map.GetAllMapPoints().Cast<MapPoint?>().Concat(new MapPoint?[]{context.Run.Map.StartingMapPoint,context.Run.Map.BossMapPoint,context.Run.Map.SecondBossMapPoint}).OfType<MapPoint>().Distinct().Select(m=>Label(m)+" -> "+string.Join(",",m.Children.Select(n=>n.coord.col))), frame_b64 = show ? Convert.ToBase64String(_encoder.Payload) : ""
+             }));
+             HostIo.Out.Flush();
++            if(queued.HasValue)return queued.Value;
+             string? reply = Console.In.ReadLine();
+@@ -513,2 +547,9 @@ public static partial class SavedRunProbe
+             }
++            if(battle && doc.RootElement.TryGetProperty("replay",out var mode)){
++                lean=mode.GetBoolean();
++                if(doc.RootElement.TryGetProperty("batch",out var tail)){
++                    pending=tail.Deserialize<JsonElement[]>();
++                    cursor=0;
++                }
++            }
+             return chosen;

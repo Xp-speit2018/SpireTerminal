@@ -1,0 +1,40 @@
+--- a/Workshop.cs
++++ b/Workshop.cs
+@@ -31,3 +31,18 @@
+  }
+- static Delegate ProgressCallback() {
++ static string? HealingSource(object state) {
++ // Only attribute a unique source. Conditional combinations use the aggregate label.
++ if(Get(state,"Players") is not System.Collections.IEnumerable players ||
++    players.Cast<object>().SingleOrDefault() is not object player ||
++    Get(player,"Relics") is not System.Collections.Generic.IEnumerable<MegaCrit.Sts2.Core.Models.RelicModel> relics)return null;
++ string? source=null;
++ foreach(var relic in relics) {
++    object[] args={new[]{relic},0,0,0};
++    Call("HotKernel.HotRootBuilder","CapturePostCombatRelicHeal",args);
++    if(args.Skip(1).All(x=>Equals(x,0)))continue;
++    if(source!=null)return null;
++    source=relic.Id.Entry;
++ }
++ return source;
++ }
++ static Delegate ProgressCallback(object root,string? healSource) {
+  var dt=T("HotSearch.HotSearchCoordinator").GetMethods(F).Single(m=>m.Name=="Solve"&&m.GetParameters().Length==7).GetParameters()[5].ParameterType;
+@@ -37,3 +52,6 @@
+  if(b==null)return;
+- HostIo.Out.WriteLine(JsonSerializer.Serialize(new {progress=true,solver=true,setupChoices=Get(x,"CurrentTurnPreview") is object preview && Get(x,"RouteAdoptionSeed") is object route && Equals(Get(preview,"CandidateVersion"),Get(route,"CandidateVersion")) ? Get(preview,"TurnStartChoices"):null,actions=Get(x,"RouteAdoptionSeed") is object seed && Get(seed,"Actions") is System.Collections.IEnumerable plan ? Encode(plan):null,won=Get(b,"Won"),hp=Get(b,"PlayerHp"),loss=Get(b,"ProjectedBattleHpLost"),turn=Get(b,"CombatEndedTurn")??Get(b,"RouteTurn"),potions=Get(b,"ProjectedBattlePotionCount"),enemy=Get(b,"EnemyHp")}));
++ var profile=Get(root,"PostCombatRelicHeal");
++ var postHeal=Get(b,"Won") is true && profile!=null
++    ? (int)profile.GetType().GetMethod("HealFor",F)!.Invoke(profile,new[]{Get(b,"PlayerHp"),Get(b,"EndPlayerMaxHp")})! : 0;
++ HostIo.Out.WriteLine(JsonSerializer.Serialize(new {progress=true,solver=true,healSource,postHeal,setupChoices=Get(x,"CurrentTurnPreview") is object preview && Get(x,"RouteAdoptionSeed") is object route && Equals(Get(preview,"CandidateVersion"),Get(route,"CandidateVersion")) ? Get(preview,"TurnStartChoices"):null,actions=Get(x,"RouteAdoptionSeed") is object seed && Get(seed,"Actions") is System.Collections.IEnumerable plan ? Encode(plan):null,won=Get(b,"Won"),hp=Get(b,"PlayerHp"),loss=Get(b,"ProjectedBattleHpLost"),turn=Get(b,"CombatEndedTurn")??Get(b,"RouteTurn"),potions=Get(b,"ProjectedBattlePotionCount"),enemy=Get(b,"EnemyHp")}));
+  HostIo.Out.Flush();
+@@ -120,5 +138,7 @@
+  config["RelicStrategyEnabled"]=Get(settings,"RelicStrategyEnabled")?.ToString();
+- var result=Call("HotSearch.HotSearchCoordinator","Solve",root,display,damage,policy,CancellationToken.None,ProgressCallback(),null);
++ var healSource=HealingSource(state);
++ var result=Call("HotSearch.HotSearchCoordinator","Solve",root,display,damage,policy,CancellationToken.None,ProgressCallback(root,healSource),null);
+  var actions=(System.Collections.IEnumerable)Get(Get(result,"BestNode")!,"Actions")!;
+- return JsonSerializer.Serialize(new {solver=true,setupChoices=Get(result,"TurnSetupChoices"),config,won=Get(result,"CombatEndedTurn")!=null&&Get(result,"DeathTurn")==null,loss=Get(result,"ProjectedBattleHpLost"),turn=Get(result,"CombatEndedTurn"),actions=Encode(actions)});
++ var snapshot=Get(result,"Snapshot")!;
++ return JsonSerializer.Serialize(new {solver=true,healSource,hp=Get(snapshot,"PlayerHp"),postHeal=Get(result,"PostCombatRelicHeal"),recovered=Get(snapshot,"RecoveredPlayerHp"),setupChoices=Get(result,"TurnSetupChoices"),config,won=Get(result,"CombatEndedTurn")!=null&&Get(result,"DeathTurn")==null,loss=Get(result,"ProjectedBattleHpLost"),turn=Get(result,"CombatEndedTurn"),actions=Encode(actions)});
+  }catch(Exception e){var x=e.GetBaseException();System.IO.File.WriteAllText("solver-error.log",e.ToString());return JsonSerializer.Serialize(new{solver=false,error=x.Message});}

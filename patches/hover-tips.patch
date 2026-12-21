@@ -1,0 +1,166 @@
+diff --git a/SavedRunProbe.cs b/SavedRunProbe.cs
+index 5161d30..5f022f8 100644
+--- a/SavedRunProbe.cs
++++ b/SavedRunProbe.cs
+@@ -1,4 +1,5 @@
+ using MegaCrit.Sts2.Core.Rewards;
++using MegaCrit.Sts2.Core.HoverTips;
+ using MegaCrit.Sts2.Core.Map;
+ using MegaCrit.Sts2.Core.Entities.Merchant;
+ using MegaCrit.Sts2.Core.Entities.Cards;
+@@ -40,7 +41,7 @@ public static partial class SavedRunProbe
+         }
+         if(args.Has("audit-items")){
+             HostIo.Out.WriteLine(JsonSerializer.Serialize(new {
+-                potions=ModelDb.AllPotions.Select(x=>new {id=x.Id.Entry,text=Bridge.PotionText(x.ToMutable())}),
++                potions=ModelDb.AllPotions.Select(x=>new {id=x.Id.Entry,text=Bridge.PotionText(x.ToMutable()),view=Bridge.PotionView(x.ToMutable())}),
+                 relics=ModelDb.AllRelics.Select(x=>new {id=x.Id.Entry,text=Bridge.RelicText(x.ToMutable()),view=Bridge.RelicView(x.ToMutable())}),
+                 cards=ModelDb.AllCards.Select(x=>{
+                     var card=x.ToMutable();
+@@ -117,22 +118,69 @@ public static partial class SavedRunProbe
+         private readonly ObsEncoder _encoder;
+         public bool pathFlag; private long _lastAuto;
+         public Bridge(ObsEncoder encoder) { _encoder = encoder; }
+-        public static object RelicView(RelicModel relic)
++        static string? Preview(HoverTip tip, AbstractModel? origin){
++            if(origin==null || !tip.Id.StartsWith("POWER.",StringComparison.Ordinal))return null;
++            try {
++                var vars=origin switch {
++                    CardModel c=>c.DynamicVars,
++                    PotionModel p=>p.DynamicVars,
++                    RelicModel r=>r.DynamicVars,
++                    _=>null
++                };
++                if(vars==null)return null;
++                PowerModel? model=null;
++                int amount=0;
++                foreach(var v in vars.Values){
++                    var type=v.GetType();
++                    if(!type.IsGenericType || type.GetGenericTypeDefinition()!=typeof(MegaCrit.Sts2.Core.Localization.DynamicVars.PowerVar<>))continue;
++                    var candidate=ModelDb.DebugPower(type.GetGenericArguments()[0]);
++                    if(candidate.Id.ToString()!=tip.Id)continue;
++                    if(model!=null || v.EnchantedValue!=v.IntValue)return null;
++                    model=candidate;
++                    amount=v.IntValue;
++                }
++                // PowerVar is sometimes an unsigned magnitude even for a loss.
++                if(model==null || amount<=0 || model.AllowNegative || !model.HasSmartDescription)return null;
++                var preview=model.ToMutable(0);
++                var loc=preview.SmartDescription;
++                var raw=loc.GetRawText();
++                if(!raw.Contains("{Amount"))return null;
++                foreach(System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(raw,@"\{(\w+)")){
++                    var key=match.Groups[1].Value;
++                    if(key!="Amount" && !preview.DynamicVars.Values.Any(v=>v.Name==key))return null;
++                }
++                preview.DynamicVars.AddTo(loc);
++                loc.Add("Amount",amount);
++                var text=loc.GetFormattedText();
++                return text.Contains('{') ? null : text;
++            } catch(Exception ex){if(Environment.GetEnvironmentVariable("SPIRE_TIP_DEBUG")=="1")Console.Error.WriteLine(ex);return null;}
++        }
++        static object[] LivePowers(Creature owner) => owner.Powers.Where(x=>x.IsVisible).Select(x=>new {
++            id=x.Id.ToString(),amount=x.Amount,more=Related(()=>x.HoverTips)
++        }).ToArray();
++        public static object[] Related(Func<System.Collections.Generic.IEnumerable<IHoverTip>> source, bool skipFirst=false, AbstractModel? origin=null)
+         {
+-            string? body=null;
+-            var more=new System.Collections.Generic.List<object>();
++            var result=new System.Collections.Generic.List<object>();
+             try {
+-                foreach(var tip in MegaCrit.Sts2.Core.HoverTips.IHoverTip.RemoveDupes(relic.HoverTips)){
+-                    if(tip is MegaCrit.Sts2.Core.HoverTips.HoverTip h){
+-                        if(body==null){body=h.Description;continue;}
+-                        more.Add(new {title=h.Title,text=h.Description});
+-                    } else if(tip is MegaCrit.Sts2.Core.HoverTips.CardHoverTip c){
+-                        more.Add(new {title=c.Card.Title,text=Safe(()=>c.Card.GetDescriptionForPile(PileType.Deck,null))});
+-                    }
++                foreach(var tip in IHoverTip.RemoveDupes(source())){
++                    if(skipFirst){skipFirst=false;continue;}
++                    if(tip is HoverTip h)
++                        result.Add(new {kind="mechanic",id=h.Id,title=h.Title,text=Preview(h,origin) ?? h.Description});
++                    else if(tip is CardHoverTip c)
++                        result.Add(new {kind="card",id=c.Card.Id.Entry,title=c.Card.Title,
++                            text=Safe(()=>c.Card.GetDescriptionForPile(PileType.Deck,null))});
+                 }
+-            } catch(Exception) { /* Some icon-backed tips need the graphical client. */ }
+-            return new {status=relic.Status.ToString(),used=relic.IsUsedUp,stack=relic.StackCount,body,more};
++            } catch(Exception ex) { if(Environment.GetEnvironmentVariable("SPIRE_TIP_DEBUG")=="1")Console.Error.WriteLine(ex); }
++            return result.ToArray();
++        }
++        public static object RelicView(RelicModel relic)
++        {
++            var tips=new Lazy<IHoverTip[]>(()=>relic.HoverTips.ToArray());
++            return new {status=relic.Status.ToString(),used=relic.IsUsedUp,stack=relic.StackCount,
++                body=Safe(()=>tips.Value.OfType<HoverTip>().First().Description),more=Related(()=>tips.Value,true,relic)};
+         }
++        public static object PotionView(PotionModel potion) =>
++            new {body=PotionText(potion),more=Related(()=>potion.HoverTips,true,potion)};
+         static object QuestView(AbstractModel q) => q switch {
+             RelicModel r=>new {title=Safe(()=>r.Title.GetFormattedText()),text=RelicText(r)},
+             CardModel c=>new {title=c.Title,text=Safe(()=>c.GetDescriptionForPile(PileType.Deck,null))},
+@@ -158,12 +206,12 @@ public static partial class SavedRunProbe
+             var o=ec.Event.CurrentOptions.ElementAtOrDefault(index);
+             if(o==null)return null;
+             return new { title=Safe(()=>o.Title.GetFormattedText()),description=Safe(()=>o.Description.GetFormattedText()),
+-                hints=Safe(()=>string.Join("；",o.HoverTips.OfType<MegaCrit.Sts2.Core.HoverTips.HoverTip>()
++                more=Related(()=>o.HoverTips),hints=Safe(()=>string.Join("；",o.HoverTips.OfType<MegaCrit.Sts2.Core.HoverTips.HoverTip>()
+                     .Select(t=>t.Title+"："+t.Description))) };
+         }
+         private static readonly System.Reflection.FieldInfo? SpecialCardField=typeof(SpecialCardReward).GetField("_card",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public);
+         public static object CatalogFace(CardModel card) {
+-            return new {count=CounterText(card),text=card.GetDescriptionForPile(PileType.Deck,null)};
++            return new {count=CounterText(card),more=Related(()=>card.HoverTips,origin:card),text=card.GetDescriptionForPile(PileType.Deck,null)};
+         }
+         static string CounterText(CardModel card)
+         {
+@@ -186,7 +234,7 @@ public static partial class SavedRunProbe
+                 var text=copy.GetDescriptionForPile(PileType.Deck,null);
+                 var extra=Safe(()=>copy.Enchantment?.DynamicExtraCardText?.GetFormattedText());
+                 if(!string.IsNullOrEmpty(extra))text=text.Replace("[purple]"+extra+"[/purple]","").Trim();
+-                return new {title=copy.Title,text,level=copy.CurrentUpgradeLevel,
++                return new {title=copy.Title,text,more=Related(()=>copy.HoverTips,origin:copy),level=copy.CurrentUpgradeLevel,
+                     desc=Safe(()=>copy.Enchantment?.DynamicDescription.GetFormattedText()),
+                     delta=copy.DynamicVars.Values.Where(v=>v.EnchantedValue!=v.BaseValue)
+                         .Select(v=>v.EnchantedValue-v.BaseValue).ToArray()};
+@@ -369,7 +417,11 @@ public static partial class SavedRunProbe
+                         MerchantPotionEntry potion=>Label(potion.Model),
+                         _=>"移除卡牌"
+                     };
+-                    slots.Add(new {group,name,view=entry is MerchantRelicEntry mr && entry.IsStocked && mr.Model!=null?RelicView(mr.Model):null,price=entry.Cost,sale=entry is MerchantCardEntry { IsOnSale:true },
++                    slots.Add(new {group,name,view=!pathFlag || !entry.IsStocked ? null : entry switch {
++                        MerchantRelicEntry { Model: {} rm }=>RelicView(rm),
++                        MerchantPotionEntry { Model: {} pm }=>PotionView(pm),
++                        MerchantCardEntry mc when mc.CreationResult?.Card is CardModel cm=>new {body=Safe(()=>cm.GetDescriptionForPile(PileType.Deck,null)),more=Related(()=>cm.HoverTips,origin:cm)},
++                        _=>null},price=entry.Cost,sale=entry is MerchantCardEntry { IsOnSale:true },
+                         affordable=entry.EnoughGold,cmd=index<0?null:(index+1).ToString()});
+                 }
+                 foreach(var e in inv.CharacterCardEntries) Add("card",e);
+@@ -409,10 +461,17 @@ public static partial class SavedRunProbe
+                 wax=player.Relics.Select(r=>r.IsMelted?"melted":r.IsWax?"wax":null).ToArray(),
+                 relic_state=player.Relics.Select(Counter).ToArray(),
+                 hand_state=pc?.Hand.Cards.Select(c=>Workshop.ChoiceKey(c)).ToArray(),
++                live_powers=pathFlag && cs!=null ? new {self=LivePowers(player.Creature),
++                    foes=cs.Enemies.Where(e=>e.IsAlive).Select(e=>new {name=Label(e),powers=LivePowers(e)})}:null,
++                orb_views = pathFlag && Environment.GetEnvironmentVariable("SPIRE_EXPORT_ORBS")=="1" ? ModelDb.Orbs.Select(model=>{
++                    var orb=model.ToMutable(0);
++                    orb.Owner=player;
++                    return new {id=model.Id.Entry,more=Related(()=>orb.HoverTips)};
++                }).ToArray() : null,
+                 card_info = pathFlag ? player.Deck.Cards.Select(CardInfo).ToArray() : null,
+                 counters = pathFlag ? player.Relics.Select(Counter).ToArray() : null,
+                 offered = pathFlag && decision.Context is EventContext offers ? offers.Options.Where(o=>o.Relic!=null).Select(o=>new { id=o.Relic!.Id.Entry,text=RelicText(o.Relic),view=RelicView(o.Relic) }).ToArray() : null,
+-                potion_text=pathFlag?player.Potions.Select(x=>new {id=x.Id.Entry,text=PotionText(x)}).ToArray():null,
++                potion_text=pathFlag?player.Potions.Select(x=>new {id=x.Id.Entry,text=PotionText(x),view=PotionView(x)}).ToArray():null,
+                 relic_text = pathFlag ? player.Relics.Select(RelicText).ToArray() : null,
+                 relics = player.Relics.Select(relic => relic.Id.Entry).ToArray(),
+                 slots=player.PotionSlots.Select(x=>x?.Id.Entry).ToArray(), free_slots=player.PotionSlots.Count(x=>x==null), potions = player.Potions.Select(potion => potion.Id.Entry).ToArray(),
+@@ -426,7 +485,7 @@ public static partial class SavedRunProbe
+                 alternatives=decision.Context is CardRewardContext crctx ? crctx.Alternatives.Select(x=>x.OptionId).ToArray():null, evdata=decision.Context is EventContext ec ? new {id=ec.Event.Id.Entry, page=ec.PageKey, body=Safe(()=>ec.Event.Description?.GetFormattedText()), prizes=ec.Event.Id.Entry=="COLOSSAL_FLOWER"?new[]{"Prize1","Prize2","Prize3"}.Select(k=>ec.Event.DynamicVars[k].IntValue).ToArray():null, options=ec.Options.Select(o=>new {i=o.Index,key=o.TextKey,formatted=Option(ec,o.Index),fatal=o.WillKillPlayer,vars=o.Vars.Concat(ec.PageVars).ToArray()})}:null, rewards = decision.Context is RewardContext rc ? rc.Set.Rewards.Select((rw,i)=>new {
+                     faces=pathFlag && rw is CardReward pack && !rw.SuccessfullySelected ? pack.Cards.Select(CardInfo).ToArray():null,
+                     packActions=rw is CardReward offer ? MegaCrit.Sts2.Core.Entities.CardRewardAlternatives.CardRewardAlternative.Generate(offer).Select(a=>a.OptionId).ToArray() : null,
+-                    index=i, taken=rw.SuccessfullySelected, type=rw.GetType().Name,
++                    potionView=pathFlag && rw is PotionReward prw && prw.Potion!=null ? PotionView(prw.Potion) : null,index=i, taken=rw.SuccessfullySelected, type=rw.GetType().Name,
+                     special=rw is SpecialCardReward && SpecialCardField?.GetValue(rw) is CardModel card ? CardInfo(card) : null,
+                     desc=rw switch {
+                      SpecialCardReward sr=>SpecialCardField?.GetValue(sr) is CardModel sc ? Label(sc) : "特殊卡牌",
