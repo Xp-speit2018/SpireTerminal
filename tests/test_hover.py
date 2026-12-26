@@ -12,7 +12,8 @@ for entry in t.native_tips[echo]:
 assert list(t.item_spans(t.tip(echo)))==[(0,len(echo),echo)]
 assert t.tip(name,{'_hover':{name:[]}}).plain.count(void)==1
 assert not list(t.item_spans(t.append_hover_tips(Text(),[dict(kind='mechanic',title=void,text='abc')])))
-w=Choice('1','A  灵魂异鱼 50%',links=False,formatted=dict(title='A',description='[gold]灵魂异鱼[/gold]'))
+boss=t.tables['monsters']['SOUL_FYSH.name']
+w=Choice('1',f'A  {boss} 50%',links=False,formatted=dict(title='A',description=f'[gold]{boss}[/gold]'))
 assert not list(t.item_spans(w.source)) and '#ffcf80' in str(w.source.spans)
 print(t.LANG,'OK')
 bane=t.tables['cards']['ASCENDERS_BANE.title']
@@ -41,3 +42,16 @@ for name in ('HYPERBEAM','FRIENDSHIP'):
 power=dict(id='POWER.A',amount=4,more=[dict(id='POWER.B',text='wrong'),dict(id='POWER.A',title='live',text='actual')])
 assert combat_tip([('A',[power]),('B',[power])]).plain=='A\nlive 4  actual\n\nB\nlive 4  actual'
 assert combat_tip([]) is None
+
+# Energy and stars are independent costs, including X and upgrades.
+for index,variants in t.catalog['card'].items():
+    key=t.vocab['card']['entries'][int(index)]
+    for face in variants:
+        cost='X' if face['star_x'] else face['star_cost']
+        if cost==-1:continue
+        title=t.loc[key+'.title']+('+' if face['level'] else '')
+        line=t.tip(title).split()[1]
+        assert line.plain.startswith(t.ui(f"{face['energy_cost']} 费")+f'  {cost}★'),title
+        assert any(span.style==t.STAR_STYLE for span in line.spans)
+assert '★' not in t.tip(echo).plain.splitlines()[1]
+assert t.marked_body('获得★。','','').spans[-1].style==t.STAR_STYLE

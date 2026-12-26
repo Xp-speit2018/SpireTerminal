@@ -10,6 +10,7 @@ from portable import RESOURCES as base
 def read(p):return json.loads(p.read_text('utf8'))
 catalog,vocab=[read(base/'host/export115'/f'{n}.json')['categories'] for n in ('catalog','vocab')]
 types=dict(Attack='攻击',Skill='技能',Power='能力',Curse='诅咒',Status='状态',Ancient='先古',Rare='稀有',Uncommon='罕见',Common='普通',Basic='基础',Starter='初始',Shop='商店',Event='事件',Exhaust='消耗',Retain='保留',Innate='固有',Ethereal='虚无',Unplayable='不能打出',Sly='狡诈')
+STAR_STYLE='bold #79bdff'
 tips={}
 native_tips={}
 native_body={}
@@ -45,7 +46,10 @@ for cat,label in [('card','卡牌'),('potion','药水'),('relic','遗物')]:
             if cat=='card':
                 cost='X' if d.get('costs_x') else d.get('energy_cost',-1)
                 if cost!='X' and cost<0:cost='—'
-                tags=([f'{cost} 费'] if cost!='—' else [])+[d.get('type','')]
+                prices=[f'{cost} 费'] if cost!='—' else []
+                stars='X' if d.get('star_x') else d.get('star_cost',-1)
+                if stars=='X' or stars>=0:prices.append(f'{stars}★')
+                tags=['  '.join(prices),d.get('type','')]
             # Only classification belongs here. The engine owns keyword lines and explanations.
             tags.append(d.get('rarity',''))
             row=descriptions[cat+'s'].get(k,{})
@@ -128,7 +132,7 @@ class Compare(ModalScreen):
                     t=Text(ui(label)+'\n','#9fabbc')
                     t.append_text(item_text(name,bold=True));t.append('\n')
                     t.append_text(item_tags(name,tags,'#9dc2d8'));t.append('\n\n')
-                    append_hover_tips(t.append(desc,'#eef2f5'),self.extras.get(name,native_tips.get(name,[])))
+                    append_hover_tips(t.append_text(marked_body(desc,native_body.get(name,''),'#eef2f5')),self.extras.get(name,native_tips.get(name,[])))
                     yield Static(t)
         from textual.widgets import Button
         yield Button(ui('← 返回'),id='close_compare')
@@ -175,6 +179,7 @@ def item_tags(name,tags,default='#8ed8c6'):
     for part in parts:
         if text:text.append(' · ',default)
         text.append(part,RARITY_COLORS.get(rarity,'#e2e6eb') if part==label else default)
+    text.highlight_regex(r'(?:[0-9]+|X)★',STAR_STYLE)
     return text
 
 def item_text(name,default='#e2e6eb',bold=False):
@@ -270,6 +275,11 @@ def tip(name,details=None,*,extra=None):
     return append_hover_tips(t,extra)
 
 def marked_body(desc,raw,style='',*,inline=False):
+    out=_marked_body(desc,raw,style,inline=inline)
+    out.highlight_regex('★+',STAR_STYLE)
+    return out
+
+def _marked_body(desc,raw,style,*,inline):
     # Reuse the game's formatting only when the rendered text aligns.
     out=Text(desc,style)
     if not raw or '[gold]' not in raw:return out
