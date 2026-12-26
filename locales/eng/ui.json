@@ -185,6 +185,8 @@
  "已锁定，正在校验": "Locked, verifying",
  "正在校验": "Verifying",
  "已冻结": "Frozen",
+ "方案选牌失败，已恢复到执行前，请重新求解": "Card selection failed. Restored the pre-execution state. Retry the solver.",
+ "执行失败，已恢复到执行前": "Execution failed. Restored the pre-execution state.",
  "重新求解": "Retry",
  "调整策略": "Strategy",
  "继续等待": "Wait",

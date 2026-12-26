@@ -107,10 +107,15 @@ def card_request(a):
  return dict(CardId=a['card'],CardOccurrence=a['occ'],CardStateKey=a.get('stateKey'),
              CardStateOccurrence=a.get('stateOcc') or 0,CardUpgradeLevel=a['up'])
 
+def ends_turn(a):
+ return a['kind']=='EndTurn' or bool(a.get('endsTurn'))
+
 def batch_action(a):
- data=dict(kind=a['kind'],round=a['round'])
+ data=dict(kind=a['kind'],round=a['round'],endsTurn=ends_turn(a))
  if a['kind']=='PlayCard':
-  data.update(target=a['target'],id=a['id'],label=a['card']+('+' if a['up'] else ''),resolve=card_request(a))
+  data.update(target=a['target'],id=a['id'],resolve=card_request(a))
+ elif a['kind']=='UsePotion':
+  data.update(target=a['target'],id=a['id'],slot=a['slot'],potion=a['potion'])
  return data
 
 
@@ -120,6 +125,7 @@ class ReplayBatch:
  def __init__(self,actions):
   self.plan=[batch_action(a) for a in actions]
   self.offset=0
+  self.engine_round=None
   self.queued=self.resolved=None
  def resolve(self,payload):
   if (not self.offset or self.plan[self.offset-1].get('resolve')!=payload
@@ -130,12 +136,14 @@ class ReplayBatch:
  def advance(self,p,k):
   if self.queued is None:
    command=dict(k) if isinstance(k,dict) else dict(action=k)
-   # Stop at a potion. Selection prompts also interrupt the host automatically.
+   # Only queue within the current engine round. Extra turns can reuse it.
    tail=[]
    for i in range(self.offset,len(self.plan)):
+    if not self.offset or ends_turn(self.plan[self.offset-1]):break
     a=self.plan[i]
-    if a['kind'] not in ('EndTurn','PlayCard'):break
-    tail.append(a)
+    if a['round']!=self.plan[self.offset-1]['round'] or a['kind'] not in ('EndTurn','PlayCard'):break
+    tail.append(dict(a,round=self.engine_round))
+    if ends_turn(a):break
    d=read_raw(p,dict(command,replay=True,batch=tail))
   else:
    if type(self.queued) is not int or self.queued!=k or self.resolved is not None:
@@ -483,28 +491,20 @@ def label(a):
  v=a['verb'];s=a['source'];t=a['target']
  if s=='Player':s='槽'+str(a['source_index']+1)
  return (('' if s and v in ['PlayCard','ChooseOption','Travel'] else ACTION_LABELS.get(v,v)+' ')+tr(s)+('→'+tr(t)+(str(a['target_index']+1) if a['target_index']>=0 else '') if t else '')).strip()
-def resolve_card(p,payload):
- batch=getattr(p,'replay_batch',None)
- if batch is not None and batch.queued is not None:return batch.resolve(payload)
+class PlanSelectionError(ValueError):pass
+
+def native_resolution(p,payload,field):
  print('resolve '+json.dumps(payload),file=p.stdin,flush=True)
  answer=read_raw(p)
- if 'index' not in answer:raise ValueError(answer.get('error','求解器无法定位卡牌'))
- return answer['index']
+ if field=='indices' and 'error' in answer:
+  raise PlanSelectionError(f"{payload.get('SourceId')}: {answer['error']}")
+ if field not in answer:raise ValueError(answer.get('error','原生执行器未能解析方案'))
+ return answer[field]
 
-def select_instance(d,token,p=None):
+def select_instance(d,index):
  options=d['selection']['options']
- same=[o for o in options if o['id']==token['CardId'] and o['level']==token['UpgradeLevel']]
- key=token.get('StateKey')
- if getattr(p,'native_resolver',False):
-  index=resolve_card(p,token)
-  chosen=next((o for o in same if o['index']==index),None)
- else:
-  n=token.get('OptionOccurrence') or 0
-  chosen=same[n] if 0<=n<len(same) else None
-  if key and (not chosen or chosen.get('state')!=key):
-   chosen=next((o for o in same if not o['used'] and o.get('state')==key),None)
- if not chosen or chosen['used'] or (key and chosen.get('state') and chosen['state']!=key):
-  raise ValueError('选牌实例不匹配')
+ chosen=next((o for o in options if o['index']==index),None)
+ if not chosen or chosen['used']:raise ValueError('选牌实例不匹配')
  for i,b in enumerate(d['actions']):
   if b['verb']=='SelectCard' and b['source_index']==chosen['ordinal']:
    if sum(o['ordinal']==chosen['ordinal'] and not o['used'] for o in options)>1:
@@ -513,23 +513,22 @@ def select_instance(d,token,p=None):
  raise ValueError('选牌候选已不可用')
 
 def apply_choices(p,d,a,path,*,defer_setup=False):
- choices=list(a.get('nested') or [])
- if a.get('choice'):choices.insert(a.get('before') or 0,a['choice'])
+ choices=list(a.get('choices') or [])
  choices.extend(a.get('start') or [])
  def take(k):
   path.append((k,sig(d)))
   return read(p,k)
  for choice in choices:
   if not d.get('selection'):break
-  tokens=choice.get('Cards') or []
-  for pos,token in enumerate(tokens):
+  indices=native_resolution(p,choice,'indices')
+  for pos,index in enumerate(indices):
    if (d.get('selection') or {}).get('picked')!=pos:
     raise ValueError('选牌阶段已切换')
-   d=take(select_instance(d,token,p))
+   d=take(select_instance(d,index))
   # A full prompt may auto-close into another selection. Never finish the next one.
   pending=d.get('selection')
-  if not pending or pending['picked']!=len(tokens):continue
-  verbs=('ConfirmSelection',) if tokens else ('Skip','Cancel')
+  if not pending or pending['picked']!=len(indices):continue
+  verbs=('ConfirmSelection',) if indices else ('Skip','Cancel')
   k=next((i for v in verbs for i,b in enumerate(d['actions']) if b['verb']==v),None)
   if k is None:raise ValueError('选牌数量未满足当前要求')
   d=take(k)
@@ -641,7 +640,13 @@ class Tree:
   count=0
   while self.todo and count<60 and time.monotonic()<deadline:
    n=min(3,len(self.todo))
-   while len(self.workers)<n:self.workers.append(spawn(self.state,True,True))
+   while len(self.workers)<n:
+    # Event branches enter combat before the first policy decision.
+    # Arm turn-one capture just as the main setup solver does.
+    options=so.policy(self.g.solver_values(),self.root.get('slots') or [])
+    worker=spawn(self.state,True,True,solver=True,setup=(self.root['floor'],1,options))
+    worker.options=options
+    self.workers.append(worker)
    jobs=[(self.todo.popleft(),p) for p in self.workers[:n]]
    tasks=[pool.submit(self.one,p,path) for path,p in jobs]
    for (path,p),task in zip(jobs,tasks):
@@ -1270,45 +1275,47 @@ class Game:
   if d.get('kind')=='CardSelect':
    if not r.get('setupChoices'):raise ValueError('求解方案缺少开场选牌')
    d=apply_choices(p,d,dict(start=r['setupChoices']),path)
-  last_round=initial.get('round')
+  # Solver turns count player turns. An extra turn can reuse the engine round.
+  last_round=expected_turn=initial.get('round')
+  engine_round=d['round']
+  auto_end=False
   completed=0
   for index,a in enumerate(r['actions']):
    if not combat(d):break
    completed=index+1
-   if batch is not None:batch.offset=completed
-   if a['kind']=='EndTurn' and d['round']==a['round']+1:
+   if batch is not None:
+    batch.offset=completed
+    batch.engine_round=engine_round
+   if a['round']!=expected_turn:
+    raise ValueError(f"求解回合不匹配: step={index} expected={expected_turn} actual={a['round']} engine={d['round']}")
+   last_round=expected_turn
+   if ends_turn(a):expected_turn+=1
+   if auto_end:
+    auto_end=False
+    if d['round'] not in (engine_round,engine_round+1):raise ValueError('引擎轮次异常')
+    engine_round=d['round']
     if turn_setup(d):d=apply_choices(p,d,dict(start=a.get('start')),path)
     continue
-   last_round=d['round']
-   if d['round']!=a['round']:raise ValueError('回合不匹配')
-   opts=[(i,b) for i,b in enumerate(d['actions']) if b['verb']==a['kind']]
-   if a['kind']=='PlayCard':
-    opts=[(i,b) for i,b in opts if b['source'].rstrip('+')==a['card'] and b['source'].endswith('+')==bool(a['up'])]
-    if getattr(p,'native_resolver',False):
-     idx=resolve_card(p,card_request(a))
-     opts=[(i,b) for i,b in opts if b['source_index']==idx]
-    if a['id']!=None:
-     targets=[e['idx'] for e in d['enemies'] if e['cid']==a['id']]
-     opts=[(i,b) for i,b in opts if b['target_index'] in targets]
-    elif a['target']>=0:opts=[(i,b) for i,b in opts if b['target_index']==a['target']]
-   elif a['kind']=='UsePotion':
-    slot=a['slot']
-    if not 0<=slot<len(d['slots']) or d['slots'][slot]!=a['potion']:raise ValueError('药水栏不匹配')
-    opts=[(i,b) for i,b in opts if b['source_index']==slot]
-    if a['id'] is not None:
-     ids=[e['idx'] for e in d['enemies'] if e['cid']==a['id']]
-     opts=[(i,b) for i,b in opts if b['target_index'] in ids or (not ids and b['target']=='ME')]
-    elif a['target']>=0 and len(opts)>1:opts=[(i,b) for i,b in opts if b['target_index']==a['target']]
-    if len(opts)!=1:raise ValueError('药水目标不明确')
-   elif a['kind']!='EndTurn':raise ValueError('路线包含额外操作')
-   if not opts:raise ValueError((a['card'],d['kind'],d['actions'][:3]))
-   if len(opts)!=1:raise ValueError('求解方案的操作对象不唯一')
-   k=opts[0][0]
+   if d['round']!=engine_round:raise ValueError('引擎轮次不匹配')
+   if a['kind']=='EndTurn':
+    k=next((i for i,b in enumerate(d['actions']) if b['verb']=='EndTurn'),-1)
+   elif batch is not None and batch.queued is not None:
+    k=batch.queued
+    hand=batch.resolve(card_request(a))
+    if d['actions'][k]['source_index']!=hand:raise ValueError('批量执行手牌不匹配')
+   else:
+    k=native_resolution(p,batch_action(a),'index')
+   if not 0<=k<len(d['actions']) or d['actions'][k]['verb']!=a['kind']:raise ValueError('方案行动不可用')
    path.append((k,sig(d)));d=read(p,k)
    following=r['actions'][index+1] if index+1<len(r['actions']) else {}
-   auto_end=(following.get('kind')=='EndTurn' and following['round']==a['round']
-             and d.get('round')==a['round']+1 and bool(following.get('start')))
-   d=apply_choices(p,d,a,path,defer_setup=auto_end)
+   pending_end=following.get('kind')=='EndTurn' and following['round']==a['round']
+   d=apply_choices(p,d,a,path,defer_setup=pending_end and bool(following.get('start')))
+   # The host can auto-pass with no legal actions. An extra player turn
+   # starts even when the engine round counter does not change.
+   auto_end=pending_end and (d.get('turn_started') or d.get('round')==engine_round+1)
+   if ends_turn(a) and combat(d):
+    if d['round'] not in (engine_round,engine_round+1):raise ValueError('引擎轮次异常')
+    engine_round=d['round']
   if p is getattr(self,'p',None):
    if not final_win(d) and (combat(d) or d.get('type')!='decision'):
     raise ValueError('方案执行中断')
@@ -1324,10 +1331,15 @@ class Game:
   h=d['history']
   actual=(h['potions_used'] or [])[len(initial['history']['potions_used'] or []):]
   validate_potions(r,actual)
-  if d['hp']==initial['hp']==initial['max_hp'] and not actual and d['slots']==initial['slots'] and r['loss']==0 and last_round==r['turn'] and h['damage_taken']==initial['history']['damage_taken']:
-   return path,d['hp'],last_round,0,sig(d),d
-  if h['damage_taken']-(initial['history']['damage_taken'] or 0)!=r['loss'] or h['rooms'][-1]['turns']!=r['turn']:raise ValueError((last_round,r['turn'],d['hp'],d['kind'],h['rooms'][-1],h['damage_taken'],initial['history']['damage_taken'],r['loss']))
-  return path,d['hp'],r['turn'],r['loss'],sig(d),d
+  # A lethal end-of-turn effect can resolve after the engine increments
+  # its counter, without the player taking another action.
+  turns=h['rooms'][-1]['turns']
+  boundary=(completed==len(r['actions']) and ends_turn(r['actions'][-1])
+            and last_round==r['turn'] and turns==last_round+1)
+  damage=h['damage_taken']-(initial['history']['damage_taken'] or 0)
+  if damage!=r['loss'] or (turns!=r['turn'] and not boundary):
+   raise ValueError((last_round,r['turn'],d['hp'],d['kind'],h['rooms'][-1],damage,r['loss']))
+  return path,d['hp'],turns,damage,sig(d),d
  live_id=None
  frozen=False
  def live_frame(self):
@@ -1432,13 +1444,13 @@ class Game:
    path,d=self.apply_plan(self.p,self.d,plan)
    self.s=dict(old,moves=old['moves']+path)
    self.persist(d)
-  except Exception:
+  except Exception as exc:
    # The live host may already have advanced. Recover only on failure.
    self.s=old
    self.p.terminate()
    self.p,self.d,self.opened_pack=restore_episode(old)
    traceback.print_exc(file=sys.stderr)
-   print('执行失败，已恢复到执行前')
+   print('方案选牌失败，已恢复到执行前，请重新求解' if isinstance(exc,PlanSelectionError) else '执行失败，已恢复到执行前')
    return
   before=self.d.get('history') or {}
   self.d=d

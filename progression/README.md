@@ -7,6 +7,7 @@ Use the v0.115 host115 source tree with its game references and the adjacent .NE
     Copy-Item progression/TerminalProgress.cs build/progress
     ./runtime/python.exe -I -B progression/adapt.py
     git apply --directory=build/progress patches/solver-health.patch patches/health-sources.patch
+    git apply --directory=build/progress patches/native-deployment.patch
     & ./progression/compile.ps1 $h
     if ($LASTEXITCODE -eq 0) { Copy-Item build/progress/SpireHost.dll host/SpireHost.dll }
 

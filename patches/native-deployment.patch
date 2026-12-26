@@ -1,0 +1,140 @@
+--- a/SavedRunProbe.cs
++++ b/SavedRunProbe.cs
+@@ -421,7 +421,8 @@
+             changes.Clear();
+             var pc=player.PlayerCombatState;
+             var cs=(context.Run.CurrentRoom as CombatRoom)?.CombatState;
+-            bool setupChoice=Workshop.TakeSetupDecision(cs) && decision.Context is CardSelectContext {InCombat:true};
++            bool turnStarted=Workshop.TakeSetupDecision(cs);
++            bool setupChoice=turnStarted && decision.Context is CardSelectContext {InCombat:true};
+             string Label(object? o) => o switch {
+                 MapPoint m => m.coord.row+"."+m.coord.col+" "+m.PointType,
+                 MerchantCardEntry mc => Label(mc.CreationResult?.Card)+" $"+mc.Cost,
+@@ -464,31 +465,41 @@
+             }
+             var history = context.Run.MapPointHistory.ElementAtOrDefault(context.Run.CurrentActIndex)?.LastOrDefault();
+             var stats = history?.PlayerStats.FirstOrDefault();
+-            // Speculate only inside a private verifier. The client checks every
+-            // returned action against the original plan before promoting it.
++            // Both interactive and queued actions use the same live object identities.
++            int ActionIndex(JsonElement a,out int? hand) {
++                hand=null;
++                string verb=a.GetProperty("kind").GetString()!;
++                int source=-1;
++                if(verb=="PlayCard"){
++                    source=Workshop.HandIndex(a.GetProperty("resolve"),player);
++                    hand=source;
++                }else if(verb=="UsePotion")source=Workshop.PotionIndex(a,player);
++                else if(verb=="EndTurn")return decision.Actions.FindIndex(x=>x.Verb==Verb.EndTurn);
++                else throw new InvalidOperationException("Unknown plan verb");
++                uint? id=a.GetProperty("id").Deserialize<uint?>();
++                var target=id.HasValue ? cs!.GetCreature(id) : null;
++                if(id.HasValue && (target==null || !target.IsAlive))throw new InvalidOperationException("Missing combat target");
++                int index=a.GetProperty("target").GetInt32();
++                var matches=decision.Actions.Select((x,i)=>(x,i)).Where(pair=>{
++                    var x=pair.x;
++                    if(x.Verb.ToString()!=verb || x.Source.Index!=source)return false;
++                    if(target!=null)return ReferenceEquals(x.Target.Object,target);
++                    return index<0 || index==(x.Target.Object is Creature e ? Array.IndexOf(cs!.Enemies.ToArray(),e) : x.Target.Index);
++                });
++                return matches.Single().i;
++            }
+             int? queued=null, resolved=null;
+-            if(!checkpointChanged && pending!=null && cursor<pending.Length && cs!=null && pc!=null && decision.Kind.ToString()=="Combat"){
++            if(!turnStarted && !checkpointChanged && pending!=null && cursor<pending.Length && cs!=null && pc!=null && decision.Kind.ToString()=="Combat"){
+                 var a=pending[cursor];
+                 string? verb=a.GetProperty("kind").GetString();
+                 if((verb=="PlayCard" || verb=="EndTurn") && a.GetProperty("round").GetInt32()==cs.RoundNumber){
+-                    if(verb=="PlayCard")
+-                        resolved=Workshop.Resolve(a.GetProperty("resolve"),player,pc.Hand.Cards,new(),false);
+-                    var candidates=decision.Actions.Select((x,i)=>(x,i)).Where(pair=>{
+-                        var x=pair.x;
+-                        if(x.Verb.ToString()!=verb)return false;
+-                        if(verb=="EndTurn")return true;
+-                        if(x.Source.Index!=resolved || Label(x.Source.Object)!=a.GetProperty("label").GetString())return false;
+-                        if(a.GetProperty("id").ValueKind==JsonValueKind.Number)
+-                            return x.Target.Object is Creature c && c.IsAlive && c.CombatId==a.GetProperty("id").GetInt32() && cs.Enemies.Contains(c);
+-                        int target=a.GetProperty("target").GetInt32();
+-                        return target<0 || target==(x.Target.Object is Creature e ? Array.IndexOf(cs.Enemies.ToArray(),e) : x.Target.Index);
+-                    }).Take(2).ToArray();
+-                    if(candidates.Length==1){ queued=candidates[0].i;cursor++; }
++                    int actionIndex=ActionIndex(a,out resolved);
++                    if(actionIndex>=0){queued=actionIndex;cursor++;}
+                 }
+             }
+             if(queued==null)pending=null;
+             HostIo.Out.WriteLine(JsonSerializer.Serialize(new {
+-                queued,resolved=queued.HasValue?resolved:null,
++                turn_started=turnStarted,queued,resolved=queued.HasValue?resolved:null,
+                 shop=decision.Context is ShopContext shop ? ShopSlots(shop) : null,
+                 deck_pick = decision.Context is CardSelectContext pick && !pick.InCombat ? new {
+                     kind=pick.Kind.ToString(), prompt=pick.PromptKey, min=pick.MinSelect,max=pick.MaxSelect,
+@@ -608,10 +619,14 @@
+                 if(reply.StartsWith("resolve ")){
+                     try{
+                         using var request=JsonDocument.Parse(reply.Substring(8));
+-                        int index=decision.Context is CardSelectContext selCtx && decision.Source is ICardSelectHostView v
+-                            ?Workshop.Resolve(request.RootElement,player,v.RawOptions,selCtx.Picked.ToList(),true)
+-                            :Workshop.Resolve(request.RootElement,player,pc!.Hand.Cards,new(),false);
+-                        HostIo.Out.WriteLine(JsonSerializer.Serialize(new {index}));
++                        if(decision.Context is CardSelectContext selCtx && decision.Source is ICardSelectHostView v){
++                            var indices=Workshop.PlannedCards(request.RootElement,player,v.RawOptions,
++                                selCtx.MinSelect,selCtx.MaxSelect,selCtx.SourceModel?.Id.Entry??"");
++                            HostIo.Out.WriteLine(JsonSerializer.Serialize(new {indices}));
++                        }else{
++                            int index=ActionIndex(request.RootElement,out _);
++                            HostIo.Out.WriteLine(JsonSerializer.Serialize(new {index}));
++                        }
+                     }catch(Exception e){HostIo.Out.WriteLine(JsonSerializer.Serialize(new {error=e.GetBaseException().Message}));}
+                 }else HostIo.Out.WriteLine(Workshop.Solve(cs,setupChoice,reply.Length>5?reply.Substring(6):"{}"));
+                 HostIo.Out.Flush();reply=Console.In.ReadLine();
+--- a/Workshop.cs
++++ b/Workshop.cs
+@@ -11,23 +11,34 @@
+  static object? Get(object o,string n)=>o.GetType().GetProperty(n,F)?.GetValue(o);
+  static object Call(string n,string m,params object?[] args)=>T(n).GetMethods(F).Single(x=>x.Name==m&&x.GetParameters().Length==args.Length).Invoke(null,args)!;
+  static object New(string n,params object?[] args)=>Activator.CreateInstance(T(n),F,null,args,null)!;
+- static object Encode(System.Collections.IEnumerable actions)=>actions.Cast<object>().Select(a=>new {round=Get(a,"Turn"),kind=Get(a,"Kind")?.ToString(),slot=Get(a,"PotionSlot"),potion=Get(a,"PotionId"),card=Get(a,"CardId"),start=Get(a,"TurnStartChoices"),choice=Get(a,"Choice"),nested=Get(a,"NestedChoices"),before=Get(a,"NestedChoicesBeforePrimary"),stateKey=Get(a,"CardStateKey"),stateOcc=Get(a,"CardStateOccurrence"),occ=Get(a,"CardOccurrence"),target=Get(a,"TargetIndex"),id=Get(a,"TargetCombatId"),up=Get(a,"CardUpgradeLevel")}).ToArray();
++ // The client deploys one turn at a time. Its end-turn filter excludes
++ // PlayerTurnStart, which the headless full-route driver must also consume.
++ static object Encode(System.Collections.IEnumerable actions)=>actions.Cast<object>().Select(a=>new {round=Get(a,"Turn"),endsTurn=Get(a,"EndsPlayerTurn"),kind=Get(a,"Kind")?.ToString(),slot=Get(a,"PotionSlot"),potion=Get(a,"PotionId"),card=Get(a,"CardId"),start=Get(a,"TurnStartChoices"),choices=Call("SolverController","CaptureDeploymentActionChoices",a),stateKey=Get(a,"CardStateKey"),stateOcc=Get(a,"CardStateOccurrence"),occ=Get(a,"CardOccurrence"),target=Get(a,"TargetIndex"),id=Get(a,"TargetCombatId"),up=Get(a,"CardUpgradeLevel")}).ToArray();
+  // Use the same live hand and choice resolvers as the desktop mod.
+- public static int Resolve(JsonElement payload, MegaCrit.Sts2.Core.Entities.Players.Player player,
+-     System.Collections.Generic.IReadOnlyList<MegaCrit.Sts2.Core.Models.CardModel> options,
+-     System.Collections.Generic.List<MegaCrit.Sts2.Core.Models.CardModel> picked,bool selection) {
++ public static int HandIndex(JsonElement payload, MegaCrit.Sts2.Core.Entities.Players.Player player) {
+   LoadSolver();
+-  object? card;
+-  if(selection) {
+-   var token=payload.Deserialize(T("PlanCardToken"));
+-   var request=New("NativeChoiceRequest",0L,Enum.ToObject(T("NativeChoiceSurfaceKind"),0),player,options,null,0,options.Count,false,false,false,"",null);
+-   card=Call("NativeChoiceSession","SelectPlannedCard",token,request,false,picked);
+-  } else {
+-   var action=payload.Deserialize(T("PlanAction"));
+-   card=Call("SolverController","FindCardForDeployment",options,action);
+-  }
++  var options=player.PlayerCombatState!.Hand.Cards;
++  var card=Call("SolverController","FindCardForDeployment",options,payload.Deserialize(T("PlanAction")));
+   for(int i=0;i<options.Count;i++)if(ReferenceEquals(options[i],card))return i;
+   throw new InvalidOperationException("No matching card instance");
++ }
++ public static int PotionIndex(JsonElement payload, MegaCrit.Sts2.Core.Entities.Players.Player player) {
++  LoadSolver();
++  int slot=payload.GetProperty("slot").GetInt32();
++  var potion=Call("SolverController","GetPotionAtExistingSlot",player,slot) as MegaCrit.Sts2.Core.Models.PotionModel;
++  if(potion==null || potion.Id.Entry!=payload.GetProperty("potion").GetString())
++   throw new InvalidOperationException("Potion slot changed");
++  return slot;
++ }
++ public static int[] PlannedCards(JsonElement payload, MegaCrit.Sts2.Core.Entities.Players.Player player,
++     System.Collections.Generic.IReadOnlyList<MegaCrit.Sts2.Core.Models.CardModel> options,
++     int min,int max,string source) {
++  LoadSolver();
++  var request=New("NativeChoiceRequest",0L,Enum.ToObject(T("NativeChoiceSurfaceKind"),0),player,options,null,min,max,true,min==0,false,source,null);
++  var cards=(System.Collections.IEnumerable)Call("NativeChoiceSession","ResolvePlannedCards",
++     payload.Deserialize(T("PlanCardChoice")),request,false);
++  return cards.Cast<object>().Select(card=>Enumerable.Range(0,options.Count)
++    .Single(i=>ReferenceEquals(options[i],card))).ToArray();
+  }
+  static string? HealingSource(object state) {
+  // Only attribute a unique source. Conditional combinations use the aggregate label.
