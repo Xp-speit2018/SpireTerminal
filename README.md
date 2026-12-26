@@ -3,7 +3,7 @@
 <p align="center"><strong>在终端里玩《杀戮尖塔 2》。自己选路、组牌，先看战斗方案，再决定是否执行。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/Xp-speit2018/SpireTerminal/releases/latest"><img alt="Release v0.1.3" src="https://img.shields.io/badge/release-v0.1.3-91dfb8?style=flat-square"></a>
+  <a href="https://github.com/Xp-speit2018/SpireTerminal/releases/latest"><img alt="Release v0.1.4" src="https://img.shields.io/badge/release-v0.1.4-91dfb8?style=flat-square"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-85bafa?style=flat-square">
   <img alt="Slay the Spire 2 v0.115.0" src="https://img.shields.io/badge/STS2-v0.115.0-ffcb81?style=flat-square">
   <a href="https://textual.textualize.io/"><img alt="Python 3.11 and Textual" src="https://img.shields.io/badge/Python_3.11-Textual-b9a1ed?style=flat-square"></a>
